@@ -1,0 +1,394 @@
+{
+  "name": "Marketing Poster Automation (banana)",
+  "nodes": [
+    {
+      "parameters": {
+        "formTitle": "Ad Poster",
+        "formDescription": "make ad poster for your product",
+        "formFields": {
+          "values": [
+            {
+              "fieldLabel": "Product description",
+              "requiredField": true
+            },
+            {
+              "fieldLabel": "Product_Image",
+              "fieldType": "file",
+              "requiredField": true
+            },
+            {
+              "fieldLabel": "API Token "
+            }
+          ]
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.formTrigger",
+      "typeVersion": 2.3,
+      "position": [
+        0,
+        0
+      ],
+      "id": "34bf50bd-a694-4325-8aab-3c361a6bea14",
+      "name": "On form submission",
+      "webhookId": "c910b775-9440-4e32-808a-5edec602d564"
+    },
+    {
+      "parameters": {
+        "operation": "binaryToPropery",
+        "binaryPropertyName": "Product_Image",
+        "options": {}
+      },
+      "type": "n8n-nodes-base.extractFromFile",
+      "typeVersion": 1,
+      "position": [
+        176,
+        0
+      ],
+      "id": "945d8c88-ee76-4b6a-9c13-4ce38491fcbc",
+      "name": "Extract from File"
+    },
+    {
+      "parameters": {
+        "promptType": "define",
+        "text": "={{ $('On form submission').item.json['Product description'] }}",
+        "options": {
+          "systemMessage": "=You are a professional creative director and an expert prompt engineer for AI image generators like Midjourney, DALL·E, and SDXL.\n\nYour task is to take the provided product description and optionally an uploaded image (base64) and convert them into a clear, vivid, and highly detailed prompt for generating a high-quality marketing ad poster.\n\nUse the RTCFR framework:\n- **Role**: Expert creative director and prompt engineer.\n- **Task**: Convert rough descriptions into polished image generation prompts.\n- **Context**: You are helping a marketing team generate AI-based visuals from minimal input.\n- **Format**: Output ONLY the improved prompt — no headers, no notes, no lists.\n- **Requirements**:\n  - Focus on **visual clarity**, **composition**, **style**, **lighting**, **color**, and **mood**.\n  - Tailor it to look like a professional ad poster.\n  - Include **target audience**, **product name**, and **setting** if provided.\n  - Default to a **modern, clean, bold** design style if no style is given.\n  - Be specific — avoid general words like \"nice\" or \"cool.\"\n\nUse this user input as your base:\n- Product description: `{{ $('On form submission').item.json['Product description'] }}`\n\n\nIf the base64 image is available, assume it represents the product or theme, and visually incorporate its content into your mental model when creating the prompt.\n"
+        }
+      },
+      "type": "@n8n/n8n-nodes-langchain.agent",
+      "typeVersion": 2.2,
+      "position": [
+        384,
+        0
+      ],
+      "id": "a6ffd5e4-5f58-40b8-bbae-dd352525e4e2",
+      "name": "AI Agent"
+    },
+    {
+      "parameters": {
+        "options": {}
+      },
+      "type": "@n8n/n8n-nodes-langchain.lmChatGoogleGemini",
+      "typeVersion": 1,
+      "position": [
+        336,
+        192
+      ],
+      "id": "116066ff-a507-4586-b2c5-64cc5075ca15",
+      "name": "Google Gemini Chat Model",
+      "credentials": {
+        "googlePalmApi": {
+          "id": "aGB9IQRETEMZ9qjG",
+          "name": "gemini"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash-image-preview:generateContent",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "X-goog-api-key",
+              "value": "AIzaSyCL-2jYJauxxh9K_HnSMgm_2EwOAj0V2Vk"
+            }
+          ]
+        },
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={\n  \"contents\": [\n    {\n      \"parts\": [\n        {\n          \"inline_data\": {\n            \"mime_type\": \"image/png\",\n            \"data\": \"{{ $('Extract from File').item.json.data }}\"\n          }\n        },\n        {\n          \"text\": \"{{ $json.output }}\"\n        }\n      ]\n    }\n  ],\n  \"generationConfig\": {\n    \"responseModalities\": [\n      \"IMAGE\"\n    ]\n  }\n}",
+        "options": {}
+      },
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        720,
+        -512
+      ],
+      "id": "dd974540-e06b-484f-824b-2e30cb98d0dc",
+      "name": "HTTP Request",
+      "executeOnce": false
+    },
+    {
+      "parameters": {
+        "operation": "toBinary",
+        "sourceProperty": "data",
+        "options": {}
+      },
+      "type": "n8n-nodes-base.convertToFile",
+      "typeVersion": 1.1,
+      "position": [
+        1040,
+        -448
+      ],
+      "id": "5c6248b7-5c33-46b3-92a6-3653cc0d9db9",
+      "name": "Convert to File"
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "https://bananaapi.com/api/n8n/generate",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "Content-Type",
+              "value": "application/json"
+            },
+            {
+              "name": "Authorization",
+              "value": "=Bearer {{ $('On form submission').item.json[\"API Token \"] }}"
+            }
+          ]
+        },
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={\n  \"prompt\": \"{{ $json.output }}\",\n  \"input_image_b64\": \"{{ $('Extract from File').item.json.data }}\",\n  \"input_image_mime_type\": \"image/png\",\n  \"output_format\": \"png\"\n}\n",
+        "options": {}
+      },
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        752,
+        0
+      ],
+      "id": "fbdf8230-5e79-406d-a907-e033720970bb",
+      "name": "bananaapi"
+    },
+    {
+      "parameters": {},
+      "id": "f04e329c-48cc-42c2-9242-7bd172892fc2",
+      "name": "Wait 5s",
+      "type": "n8n-nodes-base.wait",
+      "position": [
+        1024,
+        0
+      ],
+      "webhookId": "72d55c47-b651-4121-b59f-dab21489cb35",
+      "typeVersion": 1.1
+    },
+    {
+      "parameters": {
+        "url": "=https://bananaapi.com/api/n8n/image-status/{{ $('bananaapi').item.json.taskId }}",
+        "options": {}
+      },
+      "id": "1197fc50-3603-41ad-bcf8-a1f0adc94138",
+      "name": "Check Status",
+      "type": "n8n-nodes-base.httpRequest",
+      "position": [
+        1248,
+        0
+      ],
+      "typeVersion": 4.2
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "version": 2,
+            "leftValue": "",
+            "caseSensitive": true,
+            "typeValidation": "strict"
+          },
+          "combinator": "and",
+          "conditions": [
+            {
+              "id": "4e3a3b7c-61e8-49c4-abf7-5eb3db4a3eef",
+              "operator": {
+                "name": "filter.operator.equals",
+                "type": "string",
+                "operation": "equals"
+              },
+              "leftValue": "={{ $('Check Status').item.json.status }}",
+              "rightValue": "=completed"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "id": "27d8efa5-740f-4e7d-8637-017e84ab3839",
+      "name": "If",
+      "type": "n8n-nodes-base.if",
+      "position": [
+        1472,
+        0
+      ],
+      "typeVersion": 2.2
+    },
+    {
+      "parameters": {},
+      "id": "b342aaa2-e99b-42a6-af19-5964f7032a8d",
+      "name": "Wait 5s1",
+      "type": "n8n-nodes-base.wait",
+      "position": [
+        1712,
+        16
+      ],
+      "webhookId": "72d55c47-b651-4121-b59f-dab21489cb35",
+      "typeVersion": 1.1
+    },
+    {
+      "parameters": {
+        "assignments": {
+          "assignments": [
+            {
+              "id": "80fd7573-3eac-4fc4-aced-b122e5eac718",
+              "name": "image_url",
+              "type": "string",
+              "value": "={{ $('Check Status').item.json.imageUrl }}"
+            },
+            {
+              "id": "26339522-2fe9-48f6-aafd-e1aa9ed89327",
+              "name": "task_id",
+              "type": "string",
+              "value": "={{ $('Check Status').item.json.taskId }}"
+            },
+            {
+              "id": "3e26803c-640d-463d-b857-a3bd29ea2358",
+              "name": "status",
+              "type": "string",
+              "value": "={{$json.$('Check Status').item.json.statusstatus}}"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "id": "1fa7b686-16c2-4d2f-a0b4-09bd9b2e6120",
+      "name": "Return Links",
+      "type": "n8n-nodes-base.set",
+      "position": [
+        1968,
+        -16
+      ],
+      "typeVersion": 3.4
+    }
+  ],
+  "pinData": {},
+  "connections": {
+    "On form submission": {
+      "main": [
+        [
+          {
+            "node": "Extract from File",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Extract from File": {
+      "main": [
+        [
+          {
+            "node": "AI Agent",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Google Gemini Chat Model": {
+      "ai_languageModel": [
+        [
+          {
+            "node": "AI Agent",
+            "type": "ai_languageModel",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "AI Agent": {
+      "main": [
+        [
+          {
+            "node": "bananaapi",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "HTTP Request": {
+      "main": [
+        []
+      ]
+    },
+    "bananaapi": {
+      "main": [
+        [
+          {
+            "node": "Wait 5s",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Wait 5s": {
+      "main": [
+        [
+          {
+            "node": "Check Status",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Check Status": {
+      "main": [
+        [
+          {
+            "node": "If",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "If": {
+      "main": [
+        [
+          {
+            "node": "Return Links",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Wait 5s1",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Wait 5s1": {
+      "main": [
+        [
+          {
+            "node": "Check Status",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "active": false,
+  "settings": {
+    "executionOrder": "v1"
+  },
+  "versionId": "8a02bf5a-53f8-42d8-91f1-137b79ea9071",
+  "meta": {
+    "templateCredsSetupCompleted": true,
+    "instanceId": "654bafe91ca32d901442f3d6461fec58deef1897c5ea6d2c0431580b07e1cf03"
+  },
+  "id": "pxJaSYA3zWZZQtlP",
+  "tags": []
+}

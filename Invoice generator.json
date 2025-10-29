@@ -1,0 +1,388 @@
+{
+  "name": "My workflow 2",
+  "nodes": [
+    {
+      "parameters": {},
+      "type": "n8n-nodes-base.manualTrigger",
+      "typeVersion": 1,
+      "position": [
+        -320,
+        -60
+      ],
+      "id": "e62b5a7e-3847-4ea4-9d78-14628ac77d67",
+      "name": "When clicking ‘Execute workflow’"
+    },
+    {
+      "parameters": {
+        "documentId": {
+          "__rl": true,
+          "value": "12yhk_MFHtESs6CsVZse66JSpH4qY2ZGLlTXQMHxU8zU",
+          "mode": "list",
+          "cachedResultName": "invoice generator",
+          "cachedResultUrl": "https://docs.google.com/spreadsheets/d/12yhk_MFHtESs6CsVZse66JSpH4qY2ZGLlTXQMHxU8zU/edit?usp=drivesdk"
+        },
+        "sheetName": {
+          "__rl": true,
+          "value": "gid=0",
+          "mode": "list",
+          "cachedResultName": "Sheet1",
+          "cachedResultUrl": "https://docs.google.com/spreadsheets/d/12yhk_MFHtESs6CsVZse66JSpH4qY2ZGLlTXQMHxU8zU/edit#gid=0"
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 4.6,
+      "position": [
+        -100,
+        -60
+      ],
+      "id": "1c77d1b8-8f21-4cd5-a9bb-2d18f5df3091",
+      "name": "Google Sheets",
+      "credentials": {
+        "googleSheetsOAuth2Api": {
+          "id": "4C3cn7MbfD3MrSgA",
+          "name": "Google Sheets account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "jsCode": "// Calculate taxable value, CGST, SGST, IGST based on buyer state\nconst shopState = \"27\"; // Maharashtra\nconst buyerState = \"27\"; // Change to buyer's state code (e.g., \"09\" for Gujarat)\n\nitems = $input.all();\nreturn items.map(item => {\n  const taxableValue = item.json.Quantity * item.json.RatePerUnit;\n  const gstRate = parseFloat(item.json.GSTRate) / 100;\n  \n  // GST Logic\n  let cgst = 0, sgst = 0, igst = 0;\n  if (buyerState === shopState) {\n    cgst = taxableValue * (gstRate / 2);\n    sgst = taxableValue * (gstRate / 2);\n  } else {\n    igst = taxableValue * gstRate;\n  }\n  \n  return {\n    json: {\n      ...item.json,\n      TaxableValue: taxableValue,\n      CGST: cgst,\n      SGST: sgst,\n      IGST: igst,\n      Total: taxableValue + cgst + sgst + igst\n    }\n  };\n});"
+      },
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        120,
+        -60
+      ],
+      "id": "0c510e28-4919-45a7-815f-0215435866f0",
+      "name": "Code"
+    },
+    {
+      "parameters": {
+        "sendTo": "oviyan.btechgmail.com",
+        "subject": "Invoice {{$json.InvoiceNo}} from {{$json.ShopName}}",
+        "emailType": "text",
+        "message": "=Please find your invoice attached. {{ $json.html }}",
+        "options": {
+          "appendAttribution": false,
+          "ccList": "={{ $('Google Sheets').item.json.ShopEmail }}"
+        }
+      },
+      "type": "n8n-nodes-base.gmail",
+      "typeVersion": 2.1,
+      "position": [
+        540,
+        -60
+      ],
+      "id": "5d67ef4a-cf29-4b27-ae26-cef23574053c",
+      "name": "Gmail",
+      "webhookId": "57daf04b-fe5b-419b-8283-141ebfb54ba1",
+      "credentials": {
+        "gmailOAuth2": {
+          "id": "4v9B6iWL6Vmtj6pV",
+          "name": "Gmail account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "html": "<div style=\"font-family: Arial; max-width: 600px; margin: 0 auto;\">\n  <h2 style=\"color: #2e7d32;\">{{$json.ShopName}}</h2>\n  <p style=\"font-size: 0.9em;\">\n    {{$json.ShopAddress}}<br>\n    GSTIN: {{$json.ShopGST}} | Contact: {{$json.ShopContact}}\n  </p>\n  \n  <hr style=\"border: 1px solid #eee;\">\n  \n  <h3>TAX INVOICE</h3>\n  <table width=\"100%\">\n    <tr>\n      <td><strong>Invoice No:</strong> {{$json.InvoiceNo}}</td>\n      <td><strong>Date:</strong> {{$json.InvoiceDate}}</td>\n    </tr>\n    <tr>\n      <td><strong>Lorry No:</strong> {{$json.LorryNo}}</td>\n      <td><strong>HSN:</strong> {{$json.HSNCode}}</td>\n    </tr>\n  </table>\n\n  <table width=\"100%\" border=\"1\" cellpadding=\"8\" style=\"border-collapse: collapse; margin: 20px 0;\">\n    <tr>\n      <th>Description</th>\n      <th>Qty</th>\n      <th>Rate</th>\n      <th>Amount</th>\n    </tr>\n    <tr>\n      <td>{{$json.ItemName}} ({{$json.ItemType}})</td>\n      <td>{{$json.Quantity}} {{$json.Units}}</td>\n      <td>₹{{$json.RatePerUnit}}</td>\n      <td>₹{{$json.TaxableValue}}</td>\n    </tr>\n  </table>\n\n  <table width=\"100%\" style=\"margin-top: 10px;\">\n    <tr>\n      <td width=\"70%\"></td>\n      <td>\n        <table width=\"100%\">\n          <tr>\n            <td>Taxable Value:</td>\n            <td>₹{{$json.TaxableValue}}</td>\n          </tr>\n          <tr>\n            <td>CGST {{$json.GSTRate*50}}%:</td>\n            <td>₹{{$json.CGST}}</td>\n          </tr>\n          <tr>\n            <td>SGST {{$json.GSTRate*50}}%:</td>\n            <td>₹{{$json.SGST}}</td>\n          </tr>\n          <tr style=\"font-weight: bold;\">\n            <td>TOTAL:</td>\n            <td>₹{{$json.Total}}</td>\n          </tr>\n        </table>\n      </td>\n    </tr>\n  </table>\n\n  <hr style=\"border: 1px solid #eee; margin-top: 30px;\">\n  <p style=\"text-align: center; font-size: 0.8em;\">\n    Thank you for your business!<br>\n    E.&.O.E.\n  </p>\n</div>"
+      },
+      "type": "n8n-nodes-base.html",
+      "typeVersion": 1.2,
+      "position": [
+        340,
+        -60
+      ],
+      "id": "ac1b8313-c39b-467f-81b6-933b3c71faad",
+      "name": "HTML"
+    },
+    {
+      "parameters": {
+        "operation": "appendOrUpdate",
+        "documentId": {
+          "__rl": true,
+          "value": "12yhk_MFHtESs6CsVZse66JSpH4qY2ZGLlTXQMHxU8zU",
+          "mode": "list",
+          "cachedResultName": "invoice generator",
+          "cachedResultUrl": "https://docs.google.com/spreadsheets/d/12yhk_MFHtESs6CsVZse66JSpH4qY2ZGLlTXQMHxU8zU/edit?usp=drivesdk"
+        },
+        "sheetName": {
+          "__rl": true,
+          "value": "gid=0",
+          "mode": "list",
+          "cachedResultName": "Sheet1",
+          "cachedResultUrl": "https://docs.google.com/spreadsheets/d/12yhk_MFHtESs6CsVZse66JSpH4qY2ZGLlTXQMHxU8zU/edit#gid=0"
+        },
+        "columns": {
+          "mappingMode": "defineBelow",
+          "value": {
+            "Invoice Status": "=SENT on {{$now.format('DD-MM-YYYY')}}"
+          },
+          "matchingColumns": [
+            "Invoice Status"
+          ],
+          "schema": [
+            {
+              "id": "InvoiceNo",
+              "displayName": "InvoiceNo",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": true
+            },
+            {
+              "id": "InvoiceDate",
+              "displayName": "InvoiceDate",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": true
+            },
+            {
+              "id": "LorryNo",
+              "displayName": "LorryNo",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": true
+            },
+            {
+              "id": "CustomerEmail",
+              "displayName": "CustomerEmail",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": true
+            },
+            {
+              "id": "ShopName",
+              "displayName": "ShopName",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": true
+            },
+            {
+              "id": "ShopAddress",
+              "displayName": "ShopAddress",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": true
+            },
+            {
+              "id": "ShopGST",
+              "displayName": "ShopGST",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": true
+            },
+            {
+              "id": "ShopContact",
+              "displayName": "ShopContact",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": true
+            },
+            {
+              "id": "ShopEmail",
+              "displayName": "ShopEmail",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": true
+            },
+            {
+              "id": "ItemType",
+              "displayName": "ItemType",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": true
+            },
+            {
+              "id": "ItemName",
+              "displayName": "ItemName",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": true
+            },
+            {
+              "id": "HSNCode",
+              "displayName": "HSNCode",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": true
+            },
+            {
+              "id": "Quantity",
+              "displayName": "Quantity",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": true
+            },
+            {
+              "id": "Units",
+              "displayName": "Units",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": true
+            },
+            {
+              "id": "RatePerUnit",
+              "displayName": "RatePerUnit",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": true
+            },
+            {
+              "id": "GSTRate",
+              "displayName": "GSTRate",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": true
+            },
+            {
+              "id": "Invoice Status",
+              "displayName": "Invoice Status",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": false
+            }
+          ],
+          "attemptToConvertTypes": false,
+          "convertFieldsToString": false
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 4.6,
+      "position": [
+        720,
+        -60
+      ],
+      "id": "24e482fe-e1e8-43dc-9423-3dfd9a7de142",
+      "name": "Google Sheets1",
+      "credentials": {
+        "googleSheetsOAuth2Api": {
+          "id": "4C3cn7MbfD3MrSgA",
+          "name": "Google Sheets account"
+        }
+      }
+    }
+  ],
+  "pinData": {},
+  "connections": {
+    "When clicking ‘Execute workflow’": {
+      "main": [
+        [
+          {
+            "node": "Google Sheets",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Google Sheets": {
+      "main": [
+        [
+          {
+            "node": "Code",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Code": {
+      "main": [
+        [
+          {
+            "node": "HTML",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "HTML": {
+      "main": [
+        [
+          {
+            "node": "Gmail",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Gmail": {
+      "main": [
+        [
+          {
+            "node": "Google Sheets1",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "active": false,
+  "settings": {
+    "executionOrder": "v1"
+  },
+  "versionId": "57f24e81-a57f-4cff-8f12-8e69994a693e",
+  "meta": {
+    "templateCredsSetupCompleted": true,
+    "instanceId": "654bafe91ca32d901442f3d6461fec58deef1897c5ea6d2c0431580b07e1cf03"
+  },
+  "id": "HhKgE7IOsIx4WW2Z",
+  "tags": []
+}

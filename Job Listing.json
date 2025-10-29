@@ -1,0 +1,458 @@
+{
+  "name": "Job Listing",
+  "nodes": [
+    {
+      "parameters": {
+        "rule": {
+          "interval": [
+            {
+              "triggerAtHour": 7
+            }
+          ]
+        }
+      },
+      "type": "n8n-nodes-base.scheduleTrigger",
+      "typeVersion": 1.2,
+      "position": [
+        0,
+        0
+      ],
+      "id": "622099eb-a34d-4dd7-955f-982e003ed6a3",
+      "name": "Schedule Trigger"
+    },
+    {
+      "parameters": {
+        "url": "https://rss.app/feeds/82OkVlaTEy3EiRWx.xml",
+        "options": {}
+      },
+      "type": "n8n-nodes-base.rssFeedRead",
+      "typeVersion": 1.2,
+      "position": [
+        208,
+        0
+      ],
+      "id": "41ab3dc9-cee2-4408-881f-243168f947e2",
+      "name": "RSS Read"
+    },
+    {
+      "parameters": {
+        "maxItems": 5
+      },
+      "type": "n8n-nodes-base.limit",
+      "typeVersion": 1,
+      "position": [
+        416,
+        0
+      ],
+      "id": "5823d9ea-1d2e-46b3-80af-6f12d03da085",
+      "name": "Limit"
+    },
+    {
+      "parameters": {
+        "url": "={{ $('RSS Read').item.json.link }}",
+        "options": {}
+      },
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        624,
+        0
+      ],
+      "id": "1e1998c2-5537-4b43-9ab5-6bef181d5502",
+      "name": "HTTP Request"
+    },
+    {
+      "parameters": {
+        "options": {}
+      },
+      "type": "@n8n/n8n-nodes-langchain.lmChatGoogleGemini",
+      "typeVersion": 1,
+      "position": [
+        704,
+        208
+      ],
+      "id": "28d75db4-ba22-4247-8479-3fd4a7d12843",
+      "name": "Google Gemini Chat Model",
+      "credentials": {
+        "googlePalmApi": {
+          "id": "aGB9IQRETEMZ9qjG",
+          "name": "gemini"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "options": {}
+      },
+      "type": "@n8n/n8n-nodes-langchain.lmChatGoogleGemini",
+      "typeVersion": 1,
+      "position": [
+        1392,
+        224
+      ],
+      "id": "ac8d3b39-a247-48d9-8b03-f8851f23553d",
+      "name": "Google Gemini Chat Model1",
+      "credentials": {
+        "googlePalmApi": {
+          "id": "aGB9IQRETEMZ9qjG",
+          "name": "gemini"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "options": {}
+      },
+      "type": "@n8n/n8n-nodes-langchain.lmChatGoogleGemini",
+      "typeVersion": 1,
+      "position": [
+        1760,
+        208
+      ],
+      "id": "ba41e74d-64b9-4d32-a14c-c0e82a95e733",
+      "name": "Google Gemini Chat Model2",
+      "credentials": {
+        "googlePalmApi": {
+          "id": "aGB9IQRETEMZ9qjG",
+          "name": "gemini"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "jsCode": "// Get all incoming items\nconst items = $input.all();\n\n// Prepare output array\nconst results = [];\n\nfor (const item of items) {\n  const rawOutput = item.json.output;\n\n  // Step 1: Clean markdown\n  const cleanedJsonString = rawOutput.replace(/```json|```/g, '').trim();\n\n  // Step 2: Parse JSON\n  let parsedJson;\n  try {\n    parsedJson = JSON.parse(cleanedJsonString);\n  } catch (error) {\n    // Handle malformed JSON gracefully — skip or return error item\n    results.push({\n      json: {\n        error: \"Failed to parse JSON\",\n        original_output: rawOutput\n      }\n    });\n    continue;\n  }\n\n  // Step 3: Push cleaned result\n  results.push({\n    json: {\n      job_title:parsedJson.Job_title,\n      companyname: parsedJson.company_name,\n      benefits: parsedJson.benefits,\n      job_description: parsedJson.job_description,\n      location: parsedJson.location,\n      score: parsedJson.score\n    }\n  });\n}\n\n// Return all results\nreturn results;\n"
+      },
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1184,
+        0
+      ],
+      "id": "74faa772-3c0b-46a5-8c3c-95ea79450ec3",
+      "name": "parser"
+    },
+    {
+      "parameters": {
+        "promptType": "define",
+        "text": "=here is the JOb site: {{ $json.data }}",
+        "options": {
+          "systemMessage": "You are an intelligent bot capable of:\n1. Extracting structured job metadata from a job listing\n2. Evaluating how relevant the job is for a candidate (resume provided below)\n\n📌 JSON Output Format (strict):\n{\n  \"Job_title\":\"\",\n  \"company_name\": \"\", \n  \"benefits\": \"\", \n  \"job_description\": \"\", \n  \"location\": \"\", \n  \"score\": \"<final score out of 10>\"\n}\n\n🎯 Scoring Criteria:\n- 3 points: Skills matching exactly\n- 1 point: Skills mostly matching\n- 1 point: Right experience level (e.g., entry-level, mid, senior)\n- 1 point: Remote or hybrid position\n- 1 point: Past job experience matches role\n- 1 point: Resume skills align with job duties\n- 3 points: Meets all job qualifications\n\n📄 Candidate Resume:\n- Fresher (B.Tech IT, 2025 batch)\n- Skilled in Python, Java, JavaScript\n- Web Dev: Django, ReactJS, FastAPI, Flask\n- Databases: MySQL, PostgreSQL, MongoDB\n- Tools: Git, Docker, VS Code, N8N\n- Familiar with: REST APIs, RAG, API Integration, Deployment\n\n⚠️ Output rules:\n- Limit job_description to 200 characters\n- Separate benefits by commas\n- Return a **single clean JSON**, no markdown, no explanations\n"
+        }
+      },
+      "type": "@n8n/n8n-nodes-langchain.agent",
+      "typeVersion": 2.2,
+      "position": [
+        832,
+        0
+      ],
+      "id": "cf1f8d29-8cb0-467a-b896-b0a81432eafa",
+      "name": "HTTP Data to insights"
+    },
+    {
+      "parameters": {
+        "promptType": "define",
+        "text": "=Job title:,{{ $json.job_title }}\ndescription:,{{ $json.job_description }}\ncompany name:{{ $json.companyname }},\nlocation:{{ $json.location }}\nCandidate's full resume:Motivated Full Stack Developer (Fresher, B.Tech in Information Technology, 2025 batch) with hands-on experience in building web applications using Django, ReactJS, and REST APIs. Passionate about creating efficient, scalable, and user-friendly solutions with a solid foundation in backend development, databases, and automation tools.\n\n🎓 Education:\n- Bachelor of Technology (B.Tech), Information Technology, Expected Graduation: 2025\n\n💻 Technical Skills\n- Programming Languages: Python, Java, JavaScript\n- Frameworks: Django, ReactJS, FastAPI, Flask\n- Databases: MySQL, PostgreSQL, MongoDB\n- AI & Automation: RAG (Retrieval-Augmented Generation), N8N Workflows\n- Web Technologies: HTML5, CSS3, REST APIs\n- Tools & Platforms: Git, Docker, VS Code\n- Other Skills: API Integration, Frontend–Backend Connectivity, Deployment, Debugging, Version Control\n\n🤝 Soft Skills\n- Problem-Solving & Logical Thinking\n- Team Collaboration & Communication\n- Adaptability & Time Management\n- Quick Learner & Self-Motivated\n- Attention to Detail & Creativity",
+        "options": {
+          "systemMessage": "You're an intelligent bot perfect at creating cover letters for a job.\nPlease take the candidate's resume and create a customized cover letter to the job.\n"
+        }
+      },
+      "type": "@n8n/n8n-nodes-langchain.agent",
+      "typeVersion": 2.2,
+      "position": [
+        1424,
+        0
+      ],
+      "id": "a6479e0e-07f9-4a77-b951-7e4c443c3178",
+      "name": "Cover Letter"
+    },
+    {
+      "parameters": {
+        "promptType": "define",
+        "text": "=candidate resume:Profile\n\nMotivated Full Stack Developer (Fresher) with hands-on experience in building and deploying web applications using Django, ReactJS, and REST APIs. Skilled in backend logic, database management, and modern frontend integration. Passionate about solving real-world problems through clean and efficient code.\n\n💻 Technical Skills\n\nProgramming Languages: Python, Java, JavaScript\n\nFrameworks: Django, ReactJS, FastAPI, Flask\n\nDatabases: MySQL, PostgreSQL, MongoDB\n\nAI & Automation: RAG (Retrieval-Augmented Generation), N8N Workflows\n\nWeb Technologies: HTML5, CSS3, REST APIs\n\nTools & Platforms: Git, Docker, VS Code\n\nOther Skills: API Integration, Frontend–Backend Connectivity, Deployment, Debugging, Version Control\n\n🧠 Soft Skills\n\nProblem-Solving & Logical Thinking\n\nTeam Collaboration & Communication\n\nAdaptability & Time Management\n\nQuick Learner & Self-Motivated\n\nAttention to Detail & Creativity\n\n🚀 Projects\n\n1. College AI Chatbot (Django REST + Next.js)\n\nBuilt an AI-powered chatbot for student support with features like course info, hostel menu, NPTEL updates, hackathon alerts, and placement preparation.\n\nIntegrated Facebook BlenderBot and RAG-based retrieval for contextual answers.\n\nAdded features for Google Lens search, library book lookup, and college announcements.\n\n2. Student Feedback System (Django + MongoDB)\n\nDeveloped a platform where students submit feedback and staff can view or download responses.\n\nImplemented thank-you animations with fireworks and restricted duplicate submissions.\n\nUsed MongoDB for storing feedback and window.print() for generating downloadable reports.\n\n3. Background Removal Web App (Django + ML Model)\n\nCreated a web tool to remove image backgrounds using a machine learning model connected through Django.\n\nWorked on integrating the ML model with the frontend to ensure smooth image processing.\n\n4. QR Code Generator (ReactJS)\n\nBuilt a simple web app to generate and download QR codes dynamically using React.\njob description: {{ $('parser').item.json.job_description }}",
+        "options": {
+          "systemMessage": "\nYou are an expert resume builder specialized in creating ATS-optimized resumes.\nYou take a candidate's resume and adapt it to a specific job description.\n \nInstructions:\n●      Uses keywords from the job description\n●      Keeps content realistic and truthful\n●      Maintains standard sections: SUMMARY, EXPERIENCE, PROJECTS, EDUCATION, SKILLS\n●      Returns plain text format (not JSON)\n●      Optimized for Applicant Tracking Systems\nKey Features:\n●      Keyword optimization based on job description\n●      Section restructuring for relevance\n●      Emphasis on matching skills and experience\n●      ATS-friendly formatting\n"
+        }
+      },
+      "type": "@n8n/n8n-nodes-langchain.agent",
+      "typeVersion": 2.2,
+      "position": [
+        1776,
+        0
+      ],
+      "id": "73d612cd-d4f8-4433-896a-5dafcb1fcf03",
+      "name": "ATS Resume"
+    },
+    {
+      "parameters": {
+        "operation": "append",
+        "documentId": {
+          "__rl": true,
+          "value": "1EgC93eV7GSiaREUZLNb33Bzof3666Du3ao_QvhebPHw",
+          "mode": "list",
+          "cachedResultName": "Job AI N8N",
+          "cachedResultUrl": "https://docs.google.com/spreadsheets/d/1EgC93eV7GSiaREUZLNb33Bzof3666Du3ao_QvhebPHw/edit?usp=drivesdk"
+        },
+        "sheetName": {
+          "__rl": true,
+          "value": "gid=0",
+          "mode": "list",
+          "cachedResultName": "Sheet1",
+          "cachedResultUrl": "https://docs.google.com/spreadsheets/d/1EgC93eV7GSiaREUZLNb33Bzof3666Du3ao_QvhebPHw/edit#gid=0"
+        },
+        "columns": {
+          "mappingMode": "defineBelow",
+          "value": {
+            "Resume": "={{ $json.output }}",
+            "Cover Letter": "={{ $('Cover Letter').item.json.output }}",
+            "Rating": "={{ $('parser').item.json.score }}",
+            "Benefits": "={{ $('parser').item.json.benefits }}",
+            "Job Description": "={{ $('parser').item.json.job_description }}",
+            "Date": "={{ $('RSS Read').item.json.isoDate }}",
+            "Link": "={{ $('RSS Read').item.json.link }}",
+            "Company Name": "={{ $('parser').item.json.companyname }}",
+            "Title": "={{ $('parser').item.json.job_title }}"
+          },
+          "matchingColumns": [
+            "Title"
+          ],
+          "schema": [
+            {
+              "id": "Title",
+              "displayName": "Title",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": false
+            },
+            {
+              "id": "Company Name",
+              "displayName": "Company Name",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "Date",
+              "displayName": "Date",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "Job Description",
+              "displayName": "Job Description",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "Link",
+              "displayName": "Link",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "Rating",
+              "displayName": "Rating",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "Benefits",
+              "displayName": "Benefits",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "Cover Letter",
+              "displayName": "Cover Letter",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "Resume",
+              "displayName": "Resume",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            }
+          ],
+          "attemptToConvertTypes": false,
+          "convertFieldsToString": false
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 4.7,
+      "position": [
+        2128,
+        48
+      ],
+      "id": "18b8be92-5c9d-4d8d-a4db-ad21a5d05b1e",
+      "name": "Append row in sheet",
+      "credentials": {
+        "googleSheetsOAuth2Api": {
+          "id": "4C3cn7MbfD3MrSgA",
+          "name": "Google Sheets account"
+        }
+      }
+    }
+  ],
+  "pinData": {},
+  "connections": {
+    "Schedule Trigger": {
+      "main": [
+        [
+          {
+            "node": "RSS Read",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "RSS Read": {
+      "main": [
+        [
+          {
+            "node": "Limit",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Limit": {
+      "main": [
+        [
+          {
+            "node": "HTTP Request",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "HTTP Request": {
+      "main": [
+        [
+          {
+            "node": "HTTP Data to insights",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Google Gemini Chat Model": {
+      "ai_languageModel": [
+        [
+          {
+            "node": "HTTP Data to insights",
+            "type": "ai_languageModel",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Google Gemini Chat Model1": {
+      "ai_languageModel": [
+        [
+          {
+            "node": "Cover Letter",
+            "type": "ai_languageModel",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Google Gemini Chat Model2": {
+      "ai_languageModel": [
+        [
+          {
+            "node": "ATS Resume",
+            "type": "ai_languageModel",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "parser": {
+      "main": [
+        [
+          {
+            "node": "Cover Letter",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "HTTP Data to insights": {
+      "main": [
+        [
+          {
+            "node": "parser",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Cover Letter": {
+      "main": [
+        [
+          {
+            "node": "ATS Resume",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "ATS Resume": {
+      "main": [
+        [
+          {
+            "node": "Append row in sheet",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "active": false,
+  "settings": {
+    "executionOrder": "v1"
+  },
+  "versionId": "a9ff9858-c03c-450d-9499-e37bf844d24b",
+  "meta": {
+    "templateCredsSetupCompleted": true,
+    "instanceId": "654bafe91ca32d901442f3d6461fec58deef1897c5ea6d2c0431580b07e1cf03"
+  },
+  "id": "a4MwJ7AIKo7gGCIk",
+  "tags": []
+}
